@@ -7,6 +7,7 @@ on:
   push:
     paths:
       - "manuais/**"        # roda de novo quando alguém sobe uma lista baixada à mão
+      - "coleta/**"         # e quando um coletor é incluído ou corrigido
 
 permissions:
   contents: write

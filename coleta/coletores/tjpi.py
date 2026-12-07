@@ -72,4 +72,5 @@ def coletar(log, limite: int = 0) -> list[dict]:
             "total_impresso": rel.get("total_impresso"), "linhas": linhas,
             "linhas_nao_lidas": rel.get("qtd_linhas_nao_lidas", 0),
         })
+    log(f"{TRIBUNAL}: {len(saida)} listas lidas de {len(alvos)} entes consultados")
     return saida
