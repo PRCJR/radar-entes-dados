@@ -11,7 +11,8 @@ Uso:
 
 Fontes:
     1. os coletores automáticos (coleta/coletores/);
-    2. os arquivos baixados à mão em manuais/{TRIBUNAL}/{UF}/{Nome do ente}.{pdf|xlsx|xls|csv}.
+    2. os arquivos baixados à mão em manuais/{TRIBUNAL}/{UF}/{Nome do ente}.{pdf|zip|xlsx|xls|csv};
+    3. a CAPAG dos municípios (planilha pública do Tesouro Nacional), por código IBGE.
 Se um tribunal falhar por inteiro nesta rodada, os dados dele da rodada anterior são mantidos.
 """
 from __future__ import annotations
@@ -27,6 +28,7 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI))
 
+import capag  # noqa: E402
 import cripto  # noqa: E402
 import rede  # noqa: E402
 import fila_por_ano as fpa  # noqa: E402
@@ -59,7 +61,7 @@ def manuais(log) -> list[dict]:
     """manuais/{TRIBUNAL}/{UF}/{Nome do ente}.ext"""
     saida = []
     for arq in sorted((RAIZ / "manuais").glob("*/*/*")):
-        if arq.suffix.lower() not in (".pdf", ".xlsx", ".xls", ".csv", ".json", ".txt"):
+        if arq.suffix.lower() not in (".pdf", ".zip", ".xlsx", ".xls", ".csv", ".json", ".txt"):
             continue
         tribunal, uf = arq.parent.parent.name.upper(), arq.parent.name.upper()
         try:
@@ -107,16 +109,18 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--tribunais", default=",".join(COLETORES))
     ap.add_argument("--limite", type=int, default=0, help="máximo de entes por tribunal (teste)")
+    ap.add_argument("--sem-capag", action="store_true", help="não baixa a CAPAG nesta execução")
     a = ap.parse_args()
 
     agora = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     erros: list[str] = []
     log = lambda msg: (erros.append(msg), print(msg, flush=True))  # noqa: E731
 
-    anterior = []
+    anterior, capag_anterior = [], None
     if BASE.exists():
         try:
-            anterior = cripto.ler(str(BASE)).get("registros", [])
+            velha = cripto.ler(str(BASE))
+            anterior, capag_anterior = velha.get("registros", []), velha.get("capag")
         except Exception as exc:  # noqa: BLE001
             log(f"base anterior ilegível: {exc}")
 
@@ -149,13 +153,28 @@ def main() -> None:
         t = por_tribunal.setdefault(f"{r['tribunal']} (manual)", {"status": "ok", "entes_com_lista": 0})
         t["entes_com_lista"] += 1
 
-    base = {"schema": SCHEMA, "gerado_em": agora, "registros": registros, "entes": montar_entes(registros)}
+    if a.sem_capag:
+        dados_capag, status_capag = capag_anterior, {"status": "não rodou nesta execução"}
+    else:
+        try:
+            dados_capag = capag.coletar(log)
+            status_capag = {"status": "ok"}
+        except Exception as exc:  # noqa: BLE001
+            traceback.print_exc()
+            log(f"CAPAG: falhou ({type(exc).__name__}: {str(exc)[:150]})")
+            dados_capag = capag_anterior
+            status_capag = {"status": "falhou; mantida a da rodada anterior" if capag_anterior else "falhou"}
+    if dados_capag:
+        status_capag.update({"posicao": dados_capag.get("posicao"), "municipios": len(dados_capag["municipios"])})
+
+    base = {"schema": SCHEMA, "gerado_em": agora, "registros": registros, "entes": montar_entes(registros),
+            "capag": dados_capag}
     BASE.parent.mkdir(parents=True, exist_ok=True)
     cripto.gravar(base, str(BASE))
 
     import json
     (RAIZ / "status.json").write_text(json.dumps({
-        "gerado_em": agora, "entes_na_base": len(base["entes"]), "tribunais": por_tribunal,
+        "gerado_em": agora, "entes_na_base": len(base["entes"]), "tribunais": por_tribunal, "capag": status_capag,
         "erros": [re.sub(r"https?://\S+", "<url>", e)[:200] for e in erros[:50]],
         "rede": rede.DIAGNOSTICO,
     }, ensure_ascii=False, indent=1), encoding="utf-8")

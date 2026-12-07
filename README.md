@@ -22,3 +22,7 @@ Em Settings → Secrets and variables → Actions → New repository secret, cri
 1. Crie `coleta/coletores/{tribunal}.py` com `TRIBUNAL = "XXXX"` e `coletar(log, limite=0)`. O formato do retorno está descrito em `coleta/coletores/__init__.py`.
 2. Acrescente o módulo em `COLETORES`.
 3. Rode o workflow e confira o `status.json`.
+
+## CAPAG dos municípios
+
+A cada coleta o robô também baixa a planilha pública mais recente da CAPAG dos municípios (Tesouro Transparente, conjunto `capag-municipios`) e guarda a nota e os três indicadores de cada município, por código IBGE, dentro da mesma base criptografada.

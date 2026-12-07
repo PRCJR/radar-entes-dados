@@ -2,7 +2,7 @@
 """Agrega a lista cronológica de precatórios de um ente por ano de orçamento.
 
 Lê um ou mais arquivos da lista cronológica (CSV, XLSX/XLS, PDF com texto,
-JSON ou TXT com CSV transcrito) e devolve, por orçamento, o valor pendente, a
+JSON, TXT com CSV transcrito ou o .ZIP do TJSP) e devolve, por orçamento, o valor pendente, a
 quantidade e a divisão entre alimentar e comum. A saída em JSON vai direto
 para o campo "fila_por_ano" do radar.py.
 
@@ -144,12 +144,44 @@ def ler_csv_texto(texto: str) -> list[dict]:
     return list(csv.DictReader(io.StringIO(texto.strip()), delimiter=delim))
 
 
+RE_BLOCO = re.compile(r"(?=Ordem de Pagamento:\s*\d+)")
+
+
+def ler_blocos_tjsp(texto: str, opts: dict, rel: dict) -> list[dict]:
+    """Lista do TJSP/DEPRE ("Lista de precatórios pendentes de pagamento"): um bloco por precatório,
+    com "Ordem Orçamentária: N/AAAA", "Valor atualizado: X" e "Suspenso? S/N"."""
+    opts.setdefault("valor_base", "atualizado")
+    m = re.search(r"pendentes de pagamento\s+em\s+(\d{2}/\d{2}/\d{4})", texto, re.I)
+    if m:
+        rel["data_lista"] = m.group(1)
+    rel["formato"] = "TJSP (blocos por precatório)"
+    out, sem = [], 0
+    for b in RE_BLOCO.split(texto):
+        if not re.match(r"Ordem de Pagamento:", b):
+            continue
+        orc = re.search(r"Ordem\s+Or[çc]ament[áa]ria:\s*\d+\s*/\s*(\d{4})", b)
+        val = re.search(r"Valor\s+atualizado:\s*(\d{1,3}(?:\.\d{3})*,\d{2})", b, re.I)
+        if not orc or not val:
+            sem += 1
+            continue
+        nat = re.search(r"Natureza:\s*([^\n]+)", b)
+        sus = re.search(r"Suspenso\?\s*([SN])", b, re.I)
+        out.append({"ano": int(orc.group(1)), "valor": num_br(val.group(1)),
+                    "natureza": natureza_de(nat.group(1) if nat else ""),
+                    "situacao": "SUSPENSO" if sus and sus.group(1).upper() == "S" else ""})
+    rel["qtd_linhas_nao_lidas"] = sem
+    rel["linhas_nao_lidas"] = []
+    return out
+
+
 def ler_pdf(caminho: Path, opts: dict, rel: dict) -> list[dict]:
     import pdfplumber
 
     out, descartadas, total_impresso = [], [], None
     with pdfplumber.open(caminho) as pdf:
         texto = "\n".join((p.extract_text() or "") for p in pdf.pages)
+    if re.search(r"Ordem\s+Or[çc]ament[áa]ria:", texto):
+        return ler_blocos_tjsp(texto, opts, rel)
     if re.search(r"valor\s+hist", norm(texto)) and not opts.get("valor_base"):
         opts["valor_base"] = "historico"
     m = re.search(r"atualizada em:?\s*(\d{2}/\d{2}/\d{4})", texto, re.I)
@@ -180,6 +212,24 @@ def ler_pdf(caminho: Path, opts: dict, rel: dict) -> list[dict]:
 def ler(caminho: Path, opts: dict) -> tuple[list[dict], dict]:
     rel: dict = {"arquivo": caminho.name}
     suf = caminho.suffix.lower()
+    if suf == ".zip":  # o TJSP entrega a lista num .ZIP com um PDF dentro
+        import tempfile
+        import zipfile
+        linhas: list[dict] = []
+        with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(caminho) as z:
+            for nome in z.namelist():
+                alvo = Path(nome).name
+                if Path(alvo).suffix.lower() not in (".pdf", ".xlsx", ".xls", ".csv", ".json", ".txt"):
+                    continue
+                destino = Path(tmp) / alvo
+                destino.write_bytes(z.read(nome))
+                sub, r = ler(destino, opts)
+                linhas += sub
+                for k in ("data_lista", "formato", "total_impresso"):
+                    if r.get(k) and not rel.get(k):
+                        rel[k] = r[k]
+                rel["qtd_linhas_nao_lidas"] = rel.get("qtd_linhas_nao_lidas", 0) + r.get("qtd_linhas_nao_lidas", 0)
+        return linhas, rel
     if suf == ".pdf":
         return ler_pdf(caminho, opts, rel), rel
     if suf in (".xlsx", ".xlsm", ".xls"):
@@ -201,6 +251,8 @@ def ler(caminho: Path, opts: dict) -> tuple[list[dict], dict]:
             dados = next((v for v in dados.values() if isinstance(v, list)), [])
         return linhas_tabela(dados, opts, rel), rel
     texto = caminho.read_text(encoding="utf-8", errors="replace")
+    if re.search(r"Ordem\s+Or[çc]ament[áa]ria:", texto):
+        return ler_blocos_tjsp(texto, opts, rel), rel
     return linhas_tabela(ler_csv_texto(texto), opts, rel), rel
 
 
