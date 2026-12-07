@@ -1,5 +1,5 @@
 {
- "gerado_em": "2026-12-07T14:41:40Z",
+ "gerado_em": "2026-12-07T16:17:19Z",
  "entes_na_base": 0,
  "tribunais": {
   "TJPI": {
@@ -10,6 +10,11 @@
    "totais_conferidos": 0
   }
  },
+ "capag": {
+  "status": "ok",
+  "posicao": "2026-09-01",
+  "municipios": 5568
+ },
  "erros": [
   "TJPI 22: HTTPError",
   "TJPI 2200000: RemoteDisconnected",
@@ -17,7 +22,8 @@
   "TJPI 2200103: RemoteDisconnected",
   "TJPI 2200202: RemoteDisconnected",
   "TJPI: o site recusou 5 consultas seguidas; coleta interrompida",
-  "TJPI: 0 listas lidas de 226 entes consultados"
+  "TJPI: 0 listas lidas de 226 entes consultados",
+  "CAPAG: lendo Capag Municípios 2026 - 01/09/2026"
  ],
  "rede": [
   "www.tjpi.jus.br: HTTP 403",
