@@ -1,19 +1,22 @@
-name: Atualizar base de filas
+name: Coletar filas dos tribunais
 
 on:
   schedule:
-    - cron: "17 9 * * 1"   # segundas, 06:17 em Brasília
+    - cron: "17 8 * * 1"   # segundas, 05:17 em Brasília
   workflow_dispatch:        # botão "Run workflow" para rodar na hora
+  push:
+    paths:
+      - "manuais/**"        # roda de novo quando alguém sobe uma lista baixada à mão
 
 permissions:
   contents: write
 
 concurrency:
-  group: atualizar-base
+  group: coletar
   cancel-in-progress: false
 
 jobs:
-  exportar:
+  coletar:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
@@ -23,21 +26,23 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Exportar filas do Precaboy
+      - name: Instalar leitores de PDF e planilha
+        run: pip install --quiet pdfplumber openpyxl pandas xlrd
+
+      - name: Coletar
         env:
-          PRECABOY_API_URL: ${{ vars.PRECABOY_API_URL || 'https://precaboy.web.app/api' }}
-          PRECABOY_FIREBASE_API_KEY: ${{ secrets.PRECABOY_FIREBASE_API_KEY }}
-          PRECABOY_REFRESH_TOKEN: ${{ secrets.PRECABOY_REFRESH_TOKEN }}
-        run: python exportador/exportar_filas.py --saida .
+          RADAR_CHAVE: ${{ secrets.RADAR_CHAVE }}
+        run: python coleta/coletar.py
 
       - name: Publicar
         run: |
           git config user.name "radar-entes-bot"
           git config user.email "radar-entes-bot@users.noreply.github.com"
-          git add -A index.json entes
+          git add -A dados status.json
           if git diff --cached --quiet; then
             echo "Nada mudou."
           else
-            git commit -m "Atualiza base de filas $(date -u +%F)"
+            git commit -m "Coleta $(date -u +%F)"
+            git pull --rebase --autostash
             git push
           fi
