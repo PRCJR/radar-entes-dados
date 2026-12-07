@@ -28,6 +28,7 @@ AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI))
 
 import cripto  # noqa: E402
+import rede  # noqa: E402
 import fila_por_ano as fpa  # noqa: E402
 from coletores import COLETORES  # noqa: E402
 
@@ -156,6 +157,7 @@ def main() -> None:
     (RAIZ / "status.json").write_text(json.dumps({
         "gerado_em": agora, "entes_na_base": len(base["entes"]), "tribunais": por_tribunal,
         "erros": [re.sub(r"https?://\S+", "<url>", e)[:200] for e in erros[:50]],
+        "rede": rede.DIAGNOSTICO,
     }, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"{len(base['entes'])} entes na base; {len(erros)} avisos.")
 

@@ -50,18 +50,24 @@ def coletar(log, limite: int = 0) -> list[dict]:
               for m in municipios]
     if limite:
         alvos = alvos[: limite + len(CODIGOS_ESTADO)]
-    saida, estado_achado = [], False
+    saida, estado_achado, falhas_seguidas = [], False, 0
     for a in alvos:
+        if falhas_seguidas >= 5:
+            log(f"{TRIBUNAL}: o site recusou {falhas_seguidas} consultas seguidas; coleta interrompida")
+            break
         if a["esfera"] == "E" and estado_achado:
             continue
         url = URL.format(codigo=a["codigo"])
         try:
             pdf = rede.baixar(url)
         except rede.NaoEncontrado:
+            falhas_seguidas = 0
             continue
         except Exception as exc:  # noqa: BLE001
+            falhas_seguidas += 1
             log(f"{TRIBUNAL} {a['codigo']}: {type(exc).__name__}")
             continue
+        falhas_seguidas = 0
         linhas, rel, valor_base, nome_pdf = _ler_pdf(pdf)
         if a["esfera"] == "E":
             estado_achado = True
